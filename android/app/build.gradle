@@ -1,0 +1,135 @@
+apply plugin: "com.android.application"
+apply plugin: "kotlin-android"
+apply plugin: "com.facebook.react"
+
+project.ext.envConfigFiles = [
+    productiondebug: ".env.production",
+    productionrelease: ".env.production",
+    stagingdebug: ".env.staging",
+    stagingrelease: ".env.staging",
+    developmentdebug: ".env.development",
+    developmentrelease: ".env.development"
+]
+
+apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
+
+// -------------------- React Native Config --------------------
+react {
+    autolinkLibrariesWithApp()
+}
+
+// -------------------- Build Config --------------------
+def enableProguardInReleaseBuilds = false
+def jscFlavor = 'org.webkit:android-jsc:+'
+
+private Integer generateVersionCode() {
+    try {
+        return Integer.parseInt(project.env["ANDROID_VERSION_CODE"])
+    } catch (NumberFormatException e) {
+        return 1
+    }
+}
+
+private String generateVersionName() {
+    return "${project.env.get("ANDROID_VERSION_NAME") ?: "1.0"}"
+}
+
+// -------------------- Android Block --------------------
+android {
+    namespace "com.mobile"
+
+    // ✅ Fixed: Added standalone versions instead of rootProject.ext
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "com.mobile"
+        minSdk 24
+        targetSdk 35
+        versionCode generateVersionCode()
+        versionName generateVersionName()
+
+        manifestPlaceholders = [
+            MAP_KEY: "${project.env.get("MAP_KEY") ?: ''}"
+        ]
+    }
+
+    flavorDimensions "default"
+
+    productFlavors {
+        production {
+            dimension "default"
+            applicationId "com.mobile"
+        }
+        staging {
+            dimension "default"
+            applicationId "com.mobile.staging"
+        }
+        development {
+            dimension "default"
+            applicationId "com.mobile.dev"
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file("debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+        release {
+            if (project.hasProperty("MYAPP_UPLOAD_STORE_FILE")) {
+                storeFile file(MYAPP_UPLOAD_STORE_FILE)
+                storePassword MYAPP_UPLOAD_STORE_PASSWORD
+                keyAlias MYAPP_UPLOAD_KEY_ALIAS
+                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ["debug", "release"]
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+// -------------------- Dependencies --------------------
+dependencies {
+    implementation("com.facebook.react:react-android")
+    implementation project(":react-native-config")
+    implementation "com.google.android.gms:play-services-location:21.0.1"
+
+    if (project.hasProperty("hermesEnabled") && hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
